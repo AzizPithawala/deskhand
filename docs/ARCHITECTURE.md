@@ -47,15 +47,18 @@ Invalid transitions raise an error and are never applied silently.
 
 ## Data model (SQLite)
 - employees(id, name, email, slack_id, phone, department, manager_id, active)
-- request_types(code, name, requires_approval, approver_rule, fulfiller_rule, backup_rule, cost_threshold,
-  second_approver_rule, reminder_hours, escalate_hours, sensitive, fulfilment_kind[auto_action|manual_task])
+- request_types (template in data/request_types.demo.json; a company's edits live in its own type_rules table): code, name, enabled, requires_approval,
+  approver_rule, backup_rule, extra_approvers[{rule, when}], auto_allow_up_to, fulfiller_rule, reminder_hours, escalate_hours, sensitive, fulfilment_kind[auto_action|manual_task]
+- roles(code, name, holder_id, builtin), type_rules(code, rules_json, reviewed_at, ...), policies(key, title, text): per-company setup, one holder per role
 - requests(id, type_code, employee_id, channel, source_event_id, raw_text, summary, details_json,
   confidence, status, approver_id, fulfiller_id, rejection_reason, created_at, due_at, last_reminder_at,
   escalation_level, closed_at)
 - inbound_events(id, channel, source_event_id, received_at, outcome)  UNIQUE(channel, source_event_id)
 - events(id, request_id, ts, actor, type, data_json)  append-only audit
 - action_runs(id, request_id, step, idempotency_key UNIQUE, attempts, status, last_error, updated_at)
-- outbox(id, request_id, channel, to, body, idempotency_key UNIQUE, status, created_at)
+- outbox(id, request_id, channel, to, body, idempotency_key UNIQUE, status, created_at, delivery_*, read_at, sent_to)  every message a person is told; `read_at` is the person's unread mark, `sent_to` who Slack or Gmail really messaged
+- outbox.email_json: for email rows, the structured data the email layout is built from (app/emailkit.py), plus the checked AI sentence once asked for; never returned by the API or the delivery log
+- notification_prefs(person_id, category, slack, email)  per-category Slack and email choices; the in-app copy is always kept
 - settings(key, value) including ai_budget_per_day, rate_limit_per_min, breaker_state
 
 ## Guard design
@@ -83,6 +86,22 @@ Invalid transitions raise an error and are never applied silently.
   allowed request type codes. Anything invalid becomes NEEDS_INFO or human triage.
 - Secrets: never store, log or forward passwords, keys or tokens. Redact obvious secret patterns in logs.
 - Sensitive: payroll, salary, health and legal topics are blocked (sensitive=true) and redirected to HR.
+
+## Request types a company creates (Phase 5B)
+`custom_types` (per company; code `x_<slug>`, name, description, trigger words, the editable routing fields, archived) is loaded by `Directory.for_company` after the built-in types; the trigger words live in `Directory.triggers`,
+not in the type dicts that `/api/state` sends to every member. `classify_rules(text, today, custom)` adds a request for each created type whose literal whole-word trigger matches (never when the message is payroll), with a
+summary made from the type's name. The AI classifier builds its answer schema and a data block of the company's types for every call (`viasocket_ai.schema_for`, `company_types_block`); the shared `SCHEMA`, `classifier.TYPES`
+and the setup template are never changed, so companies cannot see each other's types. `Engine._classify` checks the answer against the company's allowed codes; `ingest` refuses a code the company does not have.
+
+## After-approval steps (Phase 5)
+An admin chooses, per request type, up to three steps in other apps from viaSocket's public catalog (`app/viasocket_catalog.py`: apps, actions, each action's form definition). `app/steps.py` validates a step: a closed list
+of request fields (never the raw message), the form definition's own rules (visibility conditions are evaluated by a small safe evaluator, never `eval`), bounds, neutralising of request text. The tables are
+`type_steps` (the setup) and `step_runs` (one row per step of a request); `requests.steps_json` keeps the snapshot a request was routed with.
+
+`app/step_runner.py` runs them: `snapshot` at routing, `begin` at the final approval, `run_pending` from the worker (an atomic claim, a few per round), `confirm`, `replay`, `skip_unfinished` on a mode change, `test` for the
+admin's test run. States: waiting, ready (waits for Run), pending, running, then succeeded or rehearsed, or failed / unknown / skipped, which park the request. At most once: only a rate limit is retried by itself.
+Rehearsal, the demo and chaos runs record "would have run" and carry on. The engine hooks are `_route` (snapshot), `_start_fulfilment` (begin, or the old hand-over to a person), `done` (refused while steps run),
+`cancel`, `replay` and `inbox`.
 
 ## AI usage
 Function: classify(message, employee_context) returns strict JSON:

@@ -150,71 +150,102 @@ def test_gmail_200_without_message_id_is_a_failure():
 
 
 # ---- Connections API ----
+from tests import apiutil  # noqa: E402
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("DESKHAND_DB", str(tmp_path / "t.db"))
-    import importlib
-    from app import main
-    importlib.reload(main)
-    return TestClient(main.app), main
+    main = apiutil.load_app(monkeypatch, tmp_path)
+    owner = apiutil.company(main)
+    return owner, main
 
 
-def test_connections_are_admin_only_and_list_every_setting(client):
-    c, _ = client
-    assert c.get("/api/connections", params={"actor_id": "e01"}).status_code == 403
-    r = c.get("/api/connections", params={"actor_id": "e10"}).json()
+def test_connections_are_admin_only_and_list_every_setting(client, monkeypatch):
+    owner, main = client
+    t = FakeTransport(ok({"success": True, "data": []}))
+    real = vs.VsClient
+    monkeypatch.setattr(vs, "VsClient", lambda tenant: real(tenant, t))  # the page asks viaSocket which connections exist; no network (rule 7)
+    mia = apiutil.add_person(owner, "mia@acme.test", "Mia")
+    assert mia.get("/api/connections").status_code == 403
+    r = owner.get("/api/connections").json()
     assert [a["key"] for a in r["apps"]] == ["slack", "gmail"] and "mode" not in r
-    assert [x["key"] for x in r["apps"][1]["settings"]] == ["from", "notify_email"] and r["problems"]
-    tok = c.get("/api/connections/token", params={"actor_id": "e10"}).json()["token"]
+    assert r["apps"][0]["settings"] == [] and [x["key"] for x in r["apps"][1]["settings"]] == ["from"] and r["problems"]  # people are messaged one by one: no shared channel or address to choose
+    tok = owner.get("/api/connections/token").json()["token"]
     assert tok.count(".") == 2 and SECRET not in tok
+    assert mia.get("/api/connections/token").status_code == 403
 
 
 def test_server_without_viasocket_values_says_so_instead_of_connecting(client, monkeypatch):
-    c, _ = client
+    owner, _ = client
     monkeypatch.delenv("VIASOCKET_EMBED_SECRET")
-    assert c.get("/api/connections/token", params={"actor_id": "e10"}).status_code == 409
-    assert c.get("/api/connections", params={"actor_id": "e10"}).json()["configured"] is False
+    assert owner.get("/api/connections/token").status_code == 409
+    assert owner.get("/api/connections").json()["configured"] is False
 
 
 def test_connect_flow_never_returns_ids_and_rejects_foreign_connections(client, monkeypatch):
-    c, main = client
+    owner, main = client
     t = FakeTransport(ok({"success": True, "data": [{"id": AUTH, "isExpired": False}]}))
     real = vs.VsClient
     monkeypatch.setattr(vs, "VsClient", lambda tenant: real(tenant, t))
-    bad = c.post("/api/connections/connected", json={"actor_id": "e10", "app": "slack", "auth_id": "someone-elses"})
+    bad = owner.post("/api/connections/connected", {"app": "slack", "auth_id": "someone-elses"})
     assert bad.status_code == 422
     t.answers = [ok({"success": True, "data": [{"id": AUTH}]}), ok({"success": True, "data": {"flows": []}}), ok({"success": True, "data": {"script_id": SCRIPT}})]
     t.calls.clear()
-    assert c.post("/api/connections/connected", json={"actor_id": "e10", "app": "slack", "auth_id": AUTH}).json() == {"ok": True}
+    assert owner.post("/api/connections/connected", {"app": "slack", "auth_id": AUTH}).json() == {"ok": True}
     assert any(u.endswith(f"/embed/enable/rowbu58rc/{AUTH}") for _, u, _, _ in t.calls)
+    assert t.calls[0][2]["authorization"].count(".") == 2  # the company's own identity signs the call
     t.answers = [ok({"success": True, "data": [{"id": AUTH}]})]
-    body = c.get("/api/connections", params={"actor_id": "e10"}).text
+    body = owner.get("/api/connections").text
     assert AUTH not in body and SCRIPT not in body and SECRET not in body
     assert '"status":"connected"' in body.replace(" ", "")
-    audit = json.dumps(main.engine.s.all("SELECT data_json FROM events"))
-    assert AUTH not in audit and SCRIPT not in audit and "connection_added" in json.dumps(main.engine.s.all("SELECT type FROM events"))
+    audit = json.dumps(owner.engine.s.all("SELECT data_json FROM events"))
+    assert AUTH not in audit and SCRIPT not in audit and "connection_added" in json.dumps(owner.engine.s.all("SELECT type FROM events"))
 
 
-def test_reset_demo_data_keeps_connections(client):
-    _, main = client
-    vs.ConnectionStore(main.engine.s, main.TENANT).save("slack", AUTH, SCRIPT)
-    main.engine.reset()
-    assert vs.ConnectionStore(main.engine.s, main.TENANT).get("slack")["script_id"] == SCRIPT
+def test_reset_keeps_connections(client):
+    owner, main = client
+    vs.ConnectionStore(owner.engine.s, owner.org_id).save("slack", AUTH, SCRIPT)
+    owner.engine.reset()
+    assert vs.ConnectionStore(owner.engine.s, owner.org_id).get("slack")["script_id"] == SCRIPT
 
 
-def test_test_calls_validate_input_and_email_only_the_stored_address(client, monkeypatch):
-    c, main = client
-    assert c.post("/api/connections/test", json={"actor_id": "e01", "action": "slack_send"}).status_code == 403
-    assert c.post("/api/connections/test", json={"actor_id": "e10", "action": "slack_lookup", "email": "a@b.co, c@d.co"}).status_code == 422
-    assert c.post("/api/connections/test", json={"actor_id": "e10", "action": "gmail_send"}).status_code == 409  # no notification email yet
-    cs = vs.ConnectionStore(main.engine.s, main.TENANT)
+def test_test_calls_validate_input_and_only_ever_message_the_admin_who_asked(client, monkeypatch):
+    owner, main = client
+    mia = apiutil.add_person(owner, "mia@acme.test", "Mia")
+    assert mia.post("/api/connections/test", {"action": "slack_send"}).status_code == 403
+    assert owner.post("/api/connections/test", {"action": "slack_lookup", "email": "a@b.co, c@d.co"}).status_code == 422
+    assert owner.post("/api/connections/test", {"action": "slack_send"}).status_code == 409  # your own Slack account is not matched yet
+    cs = vs.ConnectionStore(owner.engine.s, owner.org_id)
     cs.save("gmail", "gmailauth000001", "scriGMAILSCRIPT01")
-    cs.set_setting("gmail", "notify_email", "stored@example.test")
+    cs.save("slack", "slackauth000001", SCRIPT)
     t = FakeTransport(ok({"success": True, "data": {"id": "m1", "threadId": "t1"}}))
     real = vs.VsClient
     monkeypatch.setattr(vs, "VsClient", lambda tenant, transport=None: real(tenant, t))
-    r = c.post("/api/connections/test", json={"actor_id": "e10", "action": "gmail_send", "email": "someone-else@example.test"}).json()
-    assert r["outcome"] == "success" and t.calls[0][3]["inputData"]["to"] == "stored@example.test"  # a typed address is ignored
+    r = owner.post("/api/connections/test", {"action": "gmail_send", "email": "someone-else@example.test"}).json()
+    assert r["outcome"] == "success" and t.calls[0][3]["inputData"]["to"] == "owner@acme.test"  # a typed address is ignored: it goes to the admin's own
+    main.accounts.update_user(owner.org_id, owner.uid, owner.uid, slack_id="U0OWNER01")
+    main.registry.refresh_directory(owner.org_id)
+    t.answers = [ok({"success": True, "data": {"ok": True, "ts": "1.2", "channel": "D1"}})]
+    r = owner.post("/api/connections/test", {"action": "slack_send"}).json()
+    sent = t.calls[-1][3]
+    assert r["outcome"] == "success" and sent["inputData"]["userId"] == "U0OWNER01" and sent["action_version_id"] == "rowa5mg9fywy"
+
+
+def test_slack_dm_uses_the_documented_action_and_returns_only_what_we_need():
+    integ, t = _integ(ok({"success": True, "data": {"ok": True, "ts": "1.2", "channel": "D9", "message": {"metadata": {"event_payload": {"script_id": SCRIPT}}}}}))
+    r = integ.slack_dm("U0ABC1234", "hello there")
+    method, url, _, body = t.calls[0]
+    assert r.ok and r.data == {"ts": "1.2", "channel": "D9"} and SCRIPT not in json.dumps(r.data)  # the raw reply carries our runner id: never passed on
+    assert url.endswith("/func/" + SCRIPT) and body["action_version_id"] == "rowa5mg9fywy"
+    assert body["inputData"] == {"userId": "U0ABC1234", "content": "hello there", "isScheduledMessage": "no", "bot_details": {"bot_name": "Deskhand"}}
+    assert vs.APPS["slack"]["actions"]["send_dm"][1] == "rowovgwtt9u4"  # the catalog action id from viaSocket's own Slack document
+    empty = vs.ViaSocketIntegration(Store(":memory:"), "acme-demo", vs.VsClient("acme-demo", FakeTransport(ok({}))))
+    assert empty.slack_dm("U1", "x").code == "not_connected"
+    bad, _ = _integ(ok({"success": True, "data": {"ok": False, "error": "user_not_found"}}))
+    assert bad.slack_dm("U9", "x").kind == vs.PERMANENT
+    unknown, _ = _integ(ok({"success": True, "data": "channel_not_found"}))  # what viaSocket really answered for an unknown user id (spike S1)
+    r = unknown.slack_dm("UNOSUCHUSER1", "x")
+    assert r.kind == vs.PERMANENT and r.code == "channel_not_found" and r.error == "Slack refused the message: channel_not_found"
 
 
 def test_no_secret_or_viasocket_ids_in_client_code():

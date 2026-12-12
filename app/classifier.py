@@ -66,14 +66,15 @@ def detect_types(text):
     return found
 
 
-def _next_weekday(today, idx):
+def _next_weekday(today, idx, after=False):
+    """The first day with this weekday on or after today, so "Friday" said on a Friday is today. With after=True ("next Friday") today itself does not count."""
     ahead = (idx - today.weekday()) % 7
-    return today + timedelta(days=ahead or 7)
+    return today + timedelta(days=(ahead or 7) if after else ahead)
 
 
 def parse_leave(text, today):
     t = text.lower()
-    d = {"dates": [], "leave_type": "casual", "half_day": bool(re.search(r"half day", t)), "reason": None}
+    d = {"dates": [], "leave_type": "casual", "half_day": bool(re.search(r"half day", t)), "reason": None, "date_range": False}  # date_range: two dates are the ends of a range, not two separate days
     if re.search(r"\bsick\b|fever|unwell|not well|doctor", t):
         d["leave_type"] = "sick"
     m = re.search(r"(\d{1,2})\s*(?:st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s*(?:to|-|till|until)\s*"
@@ -84,9 +85,11 @@ def parse_leave(text, today):
             mon1 = MONTHS[m.group(2)[:3]]
             mon2 = MONTHS[m.group(4)[:3]] if m.group(4) else mon1
             d["dates"] = [date(today.year, mon1, int(m.group(1))).isoformat(), date(today.year, mon2, int(m.group(3))).isoformat()]
+            d["date_range"] = True
         elif m2:
             mon = MONTHS[m2.group(1)[:3]]
             d["dates"] = [date(today.year, mon, int(m2.group(2))).isoformat(), date(today.year, mon, int(m2.group(3))).isoformat()]
+            d["date_range"] = True
     except ValueError:
         d["dates"] = []
     if not d["dates"]:
@@ -95,14 +98,17 @@ def parse_leave(text, today):
             days.append(today)
         if "tomorrow" in t:
             days.append(today + timedelta(days=1))
-        wd = [(t.find(w), i) for i, w in enumerate(WEEKDAYS) if re.search(r"\b" + w + r"\b", t)]
+        wd = [(t.find(w), i, bool(re.search(r"\bnext\s+" + w + r"\b", t))) for i, w in enumerate(WEEKDAYS) if re.search(r"\b" + w + r"\b", t)]
         n = re.search(r"(\d+)\s*days?", t)
         if wd and n and ("starting" in t or "from" in t):
-            start = _next_weekday(today, sorted(wd)[0][1])
+            first = sorted(wd)[0]
+            start = _next_weekday(today, first[1], first[2])
             days = [start, start + timedelta(days=int(n.group(1)) - 1)]
+            d["date_range"] = True
         else:
-            for _, i in sorted(wd):
-                days.append(_next_weekday(today, i))
+            for _, i, nxt in sorted(wd):
+                days.append(_next_weekday(today, i, nxt))
+            days = sorted(set(days))  # always in date order, whatever order the person wrote them in
         d["dates"] = [x.isoformat() for x in days]
     comma = text.rsplit(",", 1)
     if len(comma) == 2 and 2 < len(comma[1].strip()) <= 60:
@@ -180,11 +186,18 @@ SUMMARY = {
 }
 
 
+def custom_summary(name):
+    """The one-line summary of a request of a company-defined type: its name, as a request."""
+    n = re.sub(r"\s+", " ", str(name or "")).strip()[:60]
+    return n if n.lower().endswith("request") else f"{n} request"
+
+
 def _summary(code, details):
     """One line a person can scan. Falls back to the generic label."""
     if code == "leave" and details.get("dates"):
         kind = ("Half-day " if details.get("half_day") else "") + f"{details.get('leave_type', 'casual')} leave"
-        days = ", ".join(datetime.strptime(x, "%Y-%m-%d").strftime("%a %d %b").replace(" 0", " ") for x in details["dates"])
+        shown = [datetime.strptime(x, "%Y-%m-%d").strftime("%a %d %b").replace(" 0", " ") for x in details["dates"]]
+        days = " to ".join(shown) if details.get("date_range") and len(shown) == 2 else ", ".join(shown)  # a range reads as a range, not as two separate days
         return f"{kind[0].upper() + kind[1:]}: {days}"
     if code == "software_seat" and details.get("tool"):
         return f"{details['tool']} seat" + (f" for the {details['project']} project" if details.get("project") else "")
@@ -194,10 +207,11 @@ def _summary(code, details):
         return "IT help: " + details["issue"][:60]
     if code == "access" and details.get("resource"):
         return "Access to " + details["resource"][:60]
-    return SUMMARY[code]
+    return SUMMARY.get(code) or "Request"
 
 
-def classify_rules(text, today=None):
+def classify_rules(text, today=None, custom=None):
+    """`custom` is this company's own types that can match right now (Directory.custom_matchers()): [{code, name, regex}]. Without it nothing changes for the built-in types."""
     today = today or date.today()
     clean, _ = redact(text)
     flags = injection_flags(clean)
@@ -206,9 +220,14 @@ def classify_rules(text, today=None):
     for c in types:
         det = _details(c, clean, today)
         intents.append({"type_code": c, "summary": _summary(c, det), "details": det})
+    if "payroll" not in types:  # salary and payroll words are never overridden by a company's own trigger words
+        for m in custom or []:
+            if m["regex"].search(clean) and m["code"] not in types:
+                intents.append({"type_code": m["code"], "summary": custom_summary(m["name"]), "details": {}})
     question = None
     if not intents:
-        question = "Could you tell me a bit more about what you need (for example leave, a software seat, equipment, or IT help)?"
+        items = ["leave", "a software seat", "equipment", "IT help"] + [m["name"].lower() for m in [m for m in (custom or []) if m.get("enabled", True)][:3]]
+        question = f"Could you tell me a bit more about what you need (for example {', '.join(items[:-1])}, or {items[-1]})?"
     return {"intents": intents, "needs_clarification": not intents, "clarifying_question": question,
             "confidence": 0.9 if len(intents) == 1 else (0.75 if intents else 0.2), "suspected_injection": bool(flags),
             "injection_flags": flags, "provider": "rules"}
@@ -224,17 +243,18 @@ SYSTEM_PROMPT = (
 )
 
 
-def validate_ai_result(raw):
-    """Strict validation. Unknown keys (for example approver or permissions) are dropped. Raises ValueError if unusable."""
+def validate_ai_result(raw, allowed=None):
+    """Strict validation. Unknown keys (for example approver or permissions) are dropped. Raises ValueError if unusable. `allowed` is the type codes this company may get (the built-ins plus its own)."""
+    allowed = set(allowed) if allowed else set(TYPES)
     if isinstance(raw, str):
         raw = json.loads(raw)
     if not isinstance(raw, dict) or not isinstance(raw.get("intents"), list):
         raise ValueError("bad shape")
     intents = []
     for it in raw["intents"]:
-        if not isinstance(it, dict) or it.get("type_code") not in TYPES:
+        if not isinstance(it, dict) or it.get("type_code") not in allowed:
             continue
-        intents.append({"type_code": it["type_code"], "summary": str(it.get("summary") or SUMMARY[it["type_code"]])[:200],
+        intents.append({"type_code": it["type_code"], "summary": str(it.get("summary") or SUMMARY.get(it["type_code"]) or "Request")[:200],
                         "details": it["details"] if isinstance(it.get("details"), dict) else {}})
     need = bool(raw.get("needs_clarification")) or not intents
     try:

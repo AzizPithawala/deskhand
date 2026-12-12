@@ -4,8 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0e1a" media="(prefers-color-scheme: dark)">
 <title>Deskhand</title>
-<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/static/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -21,11 +26,20 @@
     <symbol id="s-alert" viewBox="0 0 24 24"><path d="M12 2.5L22.5 21h-21z" fill="currentColor"/><path d="M12 9.5v5M12 17.2v.3" fill="none" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="s-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="s-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <!-- the logo: a filled station, a line, and a half-filled station (a request handed on). Same drawing as icon.svg, but the tile and mark follow the theme. -->
+    <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" style="fill:var(--accent)"/><circle cx="17" cy="32" r="9" style="fill:var(--on-accent)"/><rect x="17" y="29.75" width="20" height="4.5" style="fill:var(--on-accent)"/><circle cx="46" cy="32" r="7.5" style="fill:none;stroke:var(--on-accent);stroke-width:5"/><path d="M46 24.5a7.5 7.5 0 0 0 0 15z" style="fill:var(--on-accent)"/></symbol>
     <!-- navigation -->
     <symbol id="i-ask" viewBox="0 0 24 24"><path d="M4 5.5h16v10H9.5L5 19.5v-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-mine" viewBox="0 0 24 24"><path d="M5 6.5h14M5 12h14M5 17.5h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-needs" viewBox="0 0 24 24"><path d="M3.5 13.5l2.5-8h12l2.5 8v5h-17zM3.5 13.5h5l1 2.5h5l1-2.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-health" viewBox="0 0 24 24"><path d="M3 12.5h4l2.5-6 4 11 2.5-5H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5M16.5 5.6a3.2 3.2 0 0 1 0 5.8M18 14.8c1.8.6 2.9 2.1 3.2 4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-admin" viewBox="0 0 24 24"><path d="M4 4.5h6.5v6.5H4zM13.5 4.5H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-setup" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM7 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 0 1-11 0zM12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-leave" viewBox="0 0 24 24"><path d="M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17.5V11a6 6 0 0 1 12 0v6.5l1.5 1.5h-15zM10 21.5h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h8M17 15.5l2 2 3.5-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-audit" viewBox="0 0 24 24"><path d="M6 3.5h12v17H6zM9 8h6M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
@@ -33,20 +47,29 @@
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
   <header class="top">
-    <a class="brand" href="#ask">Deskhand<span>request desk</span></a>
-    <div class="status" id="status" aria-label="Delivery status"></div>
-    <button class="btn small quiet" id="statusbtn" aria-expanded="false" aria-controls="statuspanel"><span class="dot" id="statusdot"></span>Status</button>
+    <a class="brand" href="#ask"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg>Deskhand<span>request desk</span></a>
+    <span class="grow"></span>
+    <div class="status" id="status" aria-label="Delivery status" hidden></div>
+    <button class="btn small quiet" id="statusbtn" aria-expanded="false" aria-controls="statuspanel" hidden><span class="dot" id="statusdot"></span>Status</button>
     <div id="statuspanel" hidden></div>
-    <button class="btn small" id="demobtn" aria-haspopup="dialog">Demo controls</button>
+    <button class="btn small" id="demobtn" aria-haspopup="dialog" hidden>Demo controls</button>
+    <button class="btn small quiet acct" id="acctbtn" aria-haspopup="dialog" hidden></button>
   </header>
   <div id="banner" role="status"></div>
-  <div class="body">
-    <nav class="nav" id="nav" aria-label="Main">
+  <div class="body solo" id="shell">
+    <nav class="nav" id="nav" aria-label="Main" hidden>
       <a href="#ask" data-page="ask"><svg aria-hidden="true"><use href="#i-ask"/></svg><span>Ask</span></a>
-      <a href="#mine" data-page="mine"><svg aria-hidden="true"><use href="#i-mine"/></svg><span>My requests</span></a>
+      <a href="#mine" data-page="mine"><svg aria-hidden="true"><use href="#i-mine"/></svg><span class="full">My requests</span><span class="short" aria-hidden="true">Requests</span></a>
       <a href="#needs" data-page="needs"><svg aria-hidden="true"><use href="#i-needs"/></svg><span>Needs you</span><span class="badge" id="badge" hidden></span></a>
-      <a href="#health" data-page="health"><svg aria-hidden="true"><use href="#i-health"/></svg><span>Health</span></a>
-      <a href="#audit" data-page="audit"><svg aria-hidden="true"><use href="#i-audit"/></svg><span>Audit</span></a>
+      <a href="#notifications" data-page="notifications"><svg aria-hidden="true"><use href="#i-bell"/></svg><span class="full">Notifications</span><span class="short" aria-hidden="true">Alerts</span><span class="badge" id="nbadge" hidden></span></a>
+      <a href="#leave" data-page="leave" data-real><svg aria-hidden="true"><use href="#i-leave"/></svg><span>Leave</span></a>
+      <span class="navsep" role="separator" data-admin hidden></span>
+      <a href="#admin" data-page="admin" data-admin data-hub hidden><svg aria-hidden="true"><use href="#i-admin"/></svg><span>Admin</span></a>
+      <a href="#setup" data-page="setup" data-admin data-desk hidden><svg aria-hidden="true"><use href="#i-setup"/></svg><span>Setup</span></a>
+      <a href="#people" data-page="people" data-admin data-desk hidden><svg aria-hidden="true"><use href="#i-people"/></svg><span>People</span></a>
+      <a href="#integrations" data-page="integrations" data-admin data-desk hidden><svg aria-hidden="true"><use href="#i-plug"/></svg><span>Integrations</span></a>
+      <a href="#health" data-page="health" data-admin data-desk hidden><svg aria-hidden="true"><use href="#i-health"/></svg><span>Health</span></a>
+      <a href="#audit" data-page="audit" data-admin data-desk hidden><svg aria-hidden="true"><use href="#i-audit"/></svg><span>Audit</span></a>
     </nav>
     <main id="main" tabindex="-1"></main>
   </div>
@@ -56,8 +79,8 @@
   <div class="stack">
     <h2 id="drawer-title">Demo controls</h2>
     <p class="meta">For presenting only. None of this is part of the product.</p>
-    <div><label class="l" for="who">Act as</label><select class="field" id="who"></select></div>
-    <div><label class="l" for="theme">Theme</label><select class="field" id="theme"><option value="system">Match the system</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <div><label class="l" for="who">Act as</label><select class="field" id="who"></select>
+      <p class="meta" style="margin-top:8px">People, Health and Audit appear when you act as Arjun Patel, the admin.</p></div>
     <div><span class="l">Demo clock</span><p id="clock" class="num"></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" data-adv="1">+1 hour</button><button class="btn small" data-adv="9">+9 hours</button><button class="btn small" data-adv="25">+25 hours</button></div>
       <p class="meta" style="margin-top:8px">Moving the clock sends reminders and escalations that are due.</p></div>
@@ -75,6 +98,79 @@
     <div class="err" id="dlg-err" role="alert"></div>
     <div class="actions"><button class="btn" type="button" id="dlg-cancel">Cancel</button><button class="btn primary" id="dlg-ok" value="ok">OK</button></div>
   </form>
+</dialog>
+<dialog id="acct" aria-labelledby="acct-title">
+  <div class="stack">
+    <h2 id="acct-title">Your account</h2>
+    <dl class="kv" id="acct-id"></dl>
+    <div><label class="l" for="theme">Theme</label><select class="field" id="theme"><option value="system">Match the system</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+    <p id="mbline"><a href="#mailbox" id="mblink">Your mailbox</a> <span class="meta">emails about your own requests can come from your Gmail</span></p>
+    <details id="pwbox"><summary>Change password</summary>
+      <form id="pwform" class="stack" novalidate>
+        <div><label class="l" for="pw0">Current password</label><input class="field" id="pw0" type="password" autocomplete="current-password"></div>
+        <div><label class="l" for="pw1">New password</label><input class="field" id="pw1" type="password" autocomplete="new-password"><div class="meta">At least 10 characters.</div></div>
+        <div><label class="l" for="pw2">New password again</label><input class="field" id="pw2" type="password" autocomplete="new-password"></div>
+        <div class="err" id="pwerr" role="alert"></div>
+        <button class="btn" type="submit">Change password</button>
+      </form>
+    </details>
+  </div>
+  <div class="actions"><button class="btn danger" id="signout">Sign out</button><button class="btn" id="acct-close">Close</button></div>
+</dialog>
+
+<dialog id="fdlg" aria-labelledby="fdlg-title">
+  <form id="fdlgform" class="stack" novalidate>
+    <h2 id="fdlg-title"></h2>
+    <p class="meta" id="fdlg-intro"></p>
+    <div id="fdlg-fields" class="stack"></div>
+    <div class="err" id="fdlg-err" role="alert"></div>
+    <div class="actions"><button class="btn" type="button" id="fdlg-cancel">Cancel</button><button class="btn primary" id="fdlg-ok">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="tdlg" aria-labelledby="td-title">
+  <form id="tdform" class="stack" novalidate>
+    <h2 id="td-title"></h2>
+    <p class="meta" id="td-intro"></p>
+    <div id="td-fields" class="stack"></div>
+    <div class="err" id="td-err" role="alert"></div>
+    <div class="actions"><button class="btn quiet" type="button" id="td-reset">Reset to default</button><button class="btn" type="button" id="td-cancel">Cancel</button><button class="btn primary" id="td-ok">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="sdlg" class="wide" aria-labelledby="sd-title">
+  <div class="stack">
+    <h2 id="sd-title"></h2>
+    <p class="meta" id="sd-intro"></p>
+    <div id="sd-body" class="stack"></div>
+    <div class="err" id="sd-err" role="alert"></div>
+  </div>
+  <div class="actions" id="sd-actions"></div>
+</dialog>
+
+<dialog id="pdlg" aria-labelledby="pdlg-title">
+  <form id="pdform" class="stack" novalidate>
+    <h2 id="pdlg-title">Notification preferences</h2>
+    <p class="meta" id="pd-intro"></p>
+    <div id="pd-grid" class="scroll"></div>
+    <div class="err" id="pd-err" role="alert"></div>
+    <div class="actions"><button class="btn" type="button" id="pd-cancel">Cancel</button><button class="btn primary" id="pd-ok">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="idlg" aria-labelledby="idlg-title">
+  <div class="stack"><h2 id="idlg-title"></h2><div id="idlg-body"></div></div>
+  <div class="actions"><button class="btn" id="idlg-close">Close</button></div>
+</dialog>
+
+<dialog id="ldlg" aria-labelledby="ldlg-title">
+  <div class="stack">
+    <h2 id="ldlg-title"></h2>
+    <p class="meta" id="ldlg-body"></p>
+    <div><label class="l" for="ldlg-link">Link</label><input class="field" id="ldlg-link" readonly></div>
+    <p class="meta">It works once and expires in 7 days. It is shown only now: Deskhand keeps no copy you can read again.</p>
+  </div>
+  <div class="actions"><button class="btn primary" id="ldlg-copy">Copy link</button><button class="btn" id="ldlg-close">Close</button></div>
 </dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <script src="/static/app.js"></script>
